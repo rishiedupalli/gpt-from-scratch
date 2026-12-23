@@ -1,4 +1,4 @@
-CONST_Vocab = {i : bytes([i]) for i in range(256)}
+VOCAB_SIZE = 2^12
 
 def generate_adjacent_pairs(tokens):
     i = tokens[:-1]
@@ -30,4 +30,20 @@ def merge_adjacent(tokens, pair):
             i+=1
     return merged_tokens
 
-vocab[]
+def train_bpe(tokens, vocab_size=VOCAB_SIZE):
+    vocab = {i : bytes([i]) for i in range(256)}
+    merges = []
+
+    text = tokens
+
+    while (len(vocab) < vocab_size):
+        frequencies_dict = count_adjacent_pairs(text)
+        if not frequencies_dict:
+            break
+        combined_pair = select_best_pair(frequencies_dict)
+        merged_tokens = merge_adjacent(text, combined_pair)
+        text = merged_tokens
+        vocab[len(vocab)] = combined_pair[0] + combined_pair[1]
+        merges.append(combined_pair)
+
+    return vocab, merges
