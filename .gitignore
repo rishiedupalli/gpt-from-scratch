@@ -1,0 +1,49 @@
+# ---- Datasets & tokenized data (huge; not ours to redistribute) ----
+data/
+**/data/
+*.txt.gz
+*.npy
+*.npz
+*.bin
+*.memmap
+
+# ---- Checkpoints & training outputs ----
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+!**/tests/fixtures/**
+checkpoints/
+runs/
+outputs/
+wandb/
+logs/
+*.log
+
+# ---- Secrets ----
+.env
+.env.*
+*.pem
+*.key
+secrets*
+.netrc
+
+# ---- Python / environments ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+
+# ---- Editors / OS / tools ----
+.DS_Store
+.vscode/
+.idea/
+.claude/settings.local.json
+
+# ---- Course handout PDFs (Stanford's material) ----
+*.pdf
