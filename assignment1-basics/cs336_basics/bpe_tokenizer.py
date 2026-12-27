@@ -3,6 +3,9 @@
 import regex as re
 from collections.abc import Iterator
 
+from cs336_basics.pretokenization_example import find_chunk_boundaries
+from multiprocessing import Pool
+
 VOCAB_SIZE: int = 2**12
 
 PAT: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
@@ -214,8 +217,10 @@ def merge_corpus(
 
     return merged_corpus_pairs
 
+def process_chunk(input_path, )
+
 def train_bpe(
-    text: str,
+    input_path: str,
     vocab_size: int = VOCAB_SIZE,
     special_tokens: list[str] = []
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
@@ -241,6 +246,14 @@ def train_bpe(
         vocab[len(vocab)] = special_token.encode("UTF-8")
 
     merges: list[tuple[bytes, bytes]] = []
+
+    with open(input_path, "rb") as file:
+        num_processes = 4
+        boundaries = find_chunk_boundaries(file, num_processes, b"<|endoftext|>")
+
+        for start, end in zip(boundaries[:-1], boundaries[1:]):
+            file.seek(start)
+            chunk = file.read(end - start).decode("utf-8", errors="ignore")
 
     all_text = []
 
