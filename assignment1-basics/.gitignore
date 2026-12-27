@@ -161,3 +161,35 @@ cython_debug/
 
 .ruff_cache/
 *.zip
+
+# Local environment and editor files
+/AGENTS.md
+.DS_Store
+._*
+*.swp
+*.swo
+.idea/
+.vscode/*.local.json
+.env.*
+!.env.example
+!.env.template
+.uv-cache/
+
+# Downloaded corpora and generated training artifacts
+/data/
+/checkpoints/
+/outputs/
+/runs/
+/wandb/
+/logs/
+/*.pt
+/*.pth
+/*.ckpt
+/*.safetensors
+
+# Profiling and TensorBoard
+*.prof
+*.pstats
+*.pt.trace.json
+*.pt.trace.json.gz
+events.out.tfevents.*
