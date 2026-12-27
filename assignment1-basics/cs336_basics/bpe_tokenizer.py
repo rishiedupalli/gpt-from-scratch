@@ -237,6 +237,9 @@ def train_bpe(
         i: bytes([i]) for i in range(256)
     }
 
+    for special_token in special_tokens:
+        vocab[len(vocab)] = special_token.encode("UTF-8")
+
     merges: list[tuple[bytes, bytes]] = []
 
     all_text = []
