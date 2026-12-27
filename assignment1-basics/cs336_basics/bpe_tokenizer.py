@@ -1,109 +1,264 @@
-# imports and constants
+# Imports and constants
 
-VOCAB_SIZE = 2^12
+import regex as re
+from collections.abc import Iterator
 
-# pretokenization
+VOCAB_SIZE: int = 2**12
 
-def pretokenizer():
-    
-    return
+PAT: str = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 
-# tokenizer
+# Pretokenization
 
-def generate_adjacent_pairs(tokens):
-    """
-    Generates the pairs of tokens that are adjacent, a b c -> (a,b) (b,c).
+def pretokenize(text: str) -> list[str]:
+    """Split text into ordered pre-tokens, preserving whitespace and punctuation.
 
     Args:
-        tokens: The tokens to pair together.
+        text: Input text to split.
 
     Returns:
-        zip: a zip iterator of adjacent tuples.
-
+        A list of pre-token strings in their original order.
     """
+    return re.findall(PAT, text)
+
+def split_on_special_tokens(rawtext: str, special_tokens: list[str]) -> list[str]:
+
+    if not special_tokens:
+        return [rawtext]
+
+    escaped_tokens = [re.escape(token) for token in special_tokens]
+    regex_pattern = "|".join(escaped_tokens)
+
+    text_parts = re.split(regex_pattern, rawtext)
+    return text_parts
+
+
+
+def text_to_bytes(text: str) -> list[bytes]:
+    """Return each byte of the UTF-8 encoding as a separate one-byte object.
+
+    Args:
+        text: Unicode text to encode.
+
+    Returns:
+        A list of one-byte objects in UTF-8 byte order.
+    """
+    return [bytes([x]) for x in text.encode("UTF-8")]
+
+def pretokenize_to_bytes(text: str) -> list[list[bytes]]:
+    """Return a separate sequence of UTF-8 byte tokens for each pre-token.
+
+    Args:
+        text: Input text to split and encode.
+
+    Returns:
+        A list of byte sequences, one for each pre-token in input order.
+    """
+    substrings = pretokenize(text)
+    return [text_to_bytes(substr) for substr in substrings]
+
+def count_pretokens(sequences: list[list[bytes]]) -> dict[tuple[bytes, ...], int]:
+    """Return a count of the number of pretokens per each sequence.
+
+    Args:
+        sequences: Token sequences, one per pre-token occurrence.
+
+    Returns:
+        dict: count of number of similar pretokens in sequence.
+    """
+    frequencies: dict[tuple[bytes, ...], int] = {}
+
+    for tokenSequence in sequences:
+        frequencies[tuple(tokenSequence)] = frequencies.get(tuple(tokenSequence), 0) + 1
+
+    return frequencies 
+
+def count_corpus_pairs(pretokenFrequencies: dict[tuple[bytes, ...], int]) -> dict[tuple[bytes, bytes], int]:
+    """Count adjacent token pairs across the corpus without crossing pre-token boundaries.
+
+    Each pair's count within a pre-token is weighted by how often that
+    pre-token occurs in the corpus.
+
+    Args:
+        pretokenFrequencies: A dictionary mapping each unique pre-token
+            to its occurrence count.
+
+    Returns:
+        A dictionary mapping each adjacent token pair to its total count
+        in the corpus, including overlapping occurrences.
+    """
+
+    accumulatedFrequencies = {}
+
+    for pretoken in pretokenFrequencies.items():
+        pretoken_i, pretokenfreq = pretoken
+        count = count_adjacent_pairs(list(pretoken_i))
+        for token in count.items():
+            token_i, tokenfreq = token
+            accumulatedFrequencies[token_i] = accumulatedFrequencies.get(token_i, 0) + tokenfreq * pretokenfreq
+
+    return accumulatedFrequencies
+
+# Tokenizer
+
+def generate_adjacent_pairs(
+    tokens: list[bytes]
+) -> Iterator[tuple[bytes, bytes]]:
+    """Return an iterator over consecutive token pairs in left-to-right order.
+
+    Args:
+        tokens: Ordered tokens from a single sequence.
+
+    Returns:
+        An iterator over adjacent pairs, empty for fewer than two tokens.
+    """
+
     i = tokens[:-1]
     j = tokens[1:]
-    return zip(i,j)
 
-def count_adjacent_pairs(tokens):
-    """
-    Counts the frequencies of all token pairs.
+    return zip(i, j)
+
+def count_adjacent_pairs(
+    tokens: list[bytes]
+) -> dict[tuple[bytes, bytes], int]:
+    """Count all adjacent token pairs, including overlapping occurrences.
 
     Args:
-        tokens: The tokens to count non-overlapping adjacent pairs on.
+        tokens: Ordered tokens from a single sequence.
 
     Returns:
-        dict: A dictionary of pair frequencies.
-
+        A dictionary mapping each adjacent pair to its occurrence count.
     """
 
-    frequencies = {}
+    frequencies: dict[tuple[bytes, bytes], int] = {}
 
     for pair in generate_adjacent_pairs(tokens):
         frequencies[pair] = frequencies.get(pair, 0) + 1
 
     return frequencies
 
-def select_best_pair(frequencies):
-    """
-        Given a frequencies dictionary, return the next pair to consolidate based off of lexograhical hierarchy. 
+def select_best_pair(
+    frequencies: dict[tuple[bytes, bytes], int]
+) -> tuple[bytes, bytes]:
+    """Return the most frequent pair, breaking ties in favor of the lexicographically greatest pair.
+
+    Raise ValueError if the frequency mapping is empty.
 
     Args:
-        frequencies: A frequencies dictionary
+        frequencies: A nonempty mapping from token pairs to their counts.
 
     Returns:
-        tuple: The next tuple pair to consolidate.
+        The lexicographically greatest pair among those with the highest count.
     """
 
-    return max(frequencies, key=lambda token: (frequencies[token], token))
+    return max(
+        frequencies,
+        key=lambda token: (frequencies[token], token)
+    )
 
-def merge_adjacent(tokens, pair):
-    """
-        Given a set of tokens, merge any non-overlapping occurences of a given pair once. 
+def merge_adjacent(
+    tokens: list[bytes],
+    pair: tuple[bytes, bytes]
+) -> list[bytes]:
+    """Return a new list with non-overlapping matches of the pair merged from left to right.
 
     Args:
-        tokens: Set of tokens to perform merge on.
-        pair: Tuple to merge occurence of. 
+        tokens: Ordered tokens from a single sequence.
+        pair: The two consecutive tokens to merge, in order.
 
     Returns:
-        merged_tokens: The tokens with all non-overlapping occurences of the pair merged. 
+        A new list with each matched pair replaced by its concatenated bytes.
     """
-    merged_tokens = []
-    i = 0
-    while (i < len(tokens)):
+
+    merged_tokens: list[bytes] = []
+    i: int = 0
+
+    while i < len(tokens):
         adj = tokens[i:i+2]
+
         if tuple(adj) == pair:
             merged_tokens.append(adj[0] + adj[1])
-            i+=2
+            i += 2
         else:
             merged_tokens.append(tokens[i])
-            i+=1
+            i += 1
+
     return merged_tokens
 
-def train_bpe(tokens, vocab_size=VOCAB_SIZE):
-    """
-        Trains the byte-pair embeddings, which involes repeatedly concatenating pairs of tokens that appear together. until the token is fully merged and keeping a history of all merged and returning the vocabulary.
+def merge_corpus(
+        pretokens: dict[tuple[bytes, ...], int],
+        pair: tuple[bytes, bytes]
+) -> dict[tuple[bytes, ...], int]:
+    """Apply one BPE merge within each pre-token in the corpus.
+
+    Merge non-overlapping matches from left to right. Keep pre-tokens
+    that do not contain the pair unchanged.
 
     Args:
-        tokens: Set of tokens to train BPE on.
-        vocab_size: Maximum size of vocabulary until training is complete. 
+        pretokens: A mapping from each token sequence to its occurrence count.
+        pair: The ordered pair of adjacent tokens to merge.
 
     Returns:
-        vocab: A mapping between integer token IDs and all possible byte sequences.
-        merges: History of all merges that were performed.
+        A dictionary mapping the resulting token sequences to their
+        occurrence counts. The total number of pre-token occurrences
+        stays the same.
     """
-    vocab = {i : bytes([i]) for i in range(256)}
-    merges = []
 
-    text = tokens
+    merged_corpus_pairs: dict[tuple[bytes, ...], int] = {}
 
-    while (len(vocab) < vocab_size):
-        frequencies_dict = count_adjacent_pairs(text)
+    for pretoken in pretokens.items():
+        pretoken_i, pretokenfreq = pretoken
+        sequence = list(pretoken_i)
+        merged_corpus_list = merge_adjacent(sequence, pair)
+
+        merged_corpus_pairs[tuple(merged_corpus_list)] = pretokenfreq
+
+    return merged_corpus_pairs
+
+def train_bpe(
+    text: str,
+    vocab_size: int = VOCAB_SIZE,
+    special_tokens: list[str] = []
+) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
+    """Train BPE on a string of text and return the ID-to-bytes vocabulary and ordered merges.
+
+    Training starts with all 256 byte values and stops when the vocabulary
+    reaches the target size or no adjacent pairs remain.
+
+    Args:
+        text: Initial text to tokenize.
+        vocab_size: Target vocabulary size, including the 256 initial bytes.
+
+    Returns:
+        A tuple containing the token ID-to-bytes dictionary and the list of
+        merged pairs in the order they were learned.
+    """
+
+    vocab: dict[int, bytes] = {
+        i: bytes([i]) for i in range(256)
+    }
+
+    merges: list[tuple[bytes, bytes]] = []
+
+    all_text = []
+
+    for subtext in split_on_special_tokens(text, special_tokens):
+        pretokens = pretokenize_to_bytes(subtext)
+        all_text.extend(pretokens)
+
+    text = count_pretokens(all_text)
+
+    while len(vocab) < vocab_size:
+
+        frequencies_dict = count_corpus_pairs(text)
+
         if not frequencies_dict:
             break
+
         combine_pair = select_best_pair(frequencies_dict)
-        merged_tokens = merge_adjacent(text, combine_pair)
+        merged_tokens = merge_corpus(text, combine_pair)
+
         text = merged_tokens
+
         vocab[len(vocab)] = combine_pair[0] + combine_pair[1]
         merges.append(combine_pair)
 
