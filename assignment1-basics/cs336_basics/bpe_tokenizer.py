@@ -1,7 +1,7 @@
 # Imports and constants
 
 import regex as re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 from cs336_basics.pretokenization_example import find_chunk_boundaries
 from multiprocessing import Pool
@@ -94,17 +94,22 @@ def count_corpus_pairs(pretokenFrequencies: dict[tuple[bytes, ...], int]) -> dic
 
     for pretoken in pretokenFrequencies.items():
         pretoken_i, pretokenfreq = pretoken
-        count = count_adjacent_pairs(list(pretoken_i))
-        for token in count.items():
-            token_i, tokenfreq = token
-            accumulatedFrequencies[token_i] = accumulatedFrequencies.get(token_i, 0) + tokenfreq * pretokenfreq
+        if len(pretoken_i) < 2:
+            continue
+        else:
+            count = count_adjacent_pairs(pretoken_i)
+            for token in count.items():
+                token_i, tokenfreq = token
+                accumulatedFrequencies[token_i] = accumulatedFrequencies.get(token_i, 0) + tokenfreq * pretokenfreq
+
+                
 
     return accumulatedFrequencies
 
 # Tokenizer
 
 def generate_adjacent_pairs(
-    tokens: list[bytes]
+    tokens: Sequence[bytes]
 ) -> Iterator[tuple[bytes, bytes]]:
     """Return an iterator over consecutive token pairs in left-to-right order.
 
@@ -121,7 +126,7 @@ def generate_adjacent_pairs(
     return zip(i, j)
 
 def count_adjacent_pairs(
-    tokens: list[bytes]
+    tokens: Sequence[bytes]
 ) -> dict[tuple[bytes, bytes], int]:
     """Count all adjacent token pairs, including overlapping occurrences.
 
@@ -210,10 +215,12 @@ def merge_corpus(
 
     for pretoken in pretokens.items():
         pretoken_i, pretokenfreq = pretoken
-        sequence = list(pretoken_i)
-        merged_corpus_list = merge_adjacent(sequence, pair)
-
-        merged_corpus_pairs[tuple(merged_corpus_list)] = pretokenfreq
+        if pair[0] in pretoken_i:
+            sequence = list(pretoken_i)
+            merged_corpus_list = merge_adjacent(sequence, pair)
+            merged_corpus_pairs[tuple(merged_corpus_list)] = pretokenfreq
+        else:
+            merged_corpus_pairs[pretoken_i] = pretokenfreq
 
     return merged_corpus_pairs
 
