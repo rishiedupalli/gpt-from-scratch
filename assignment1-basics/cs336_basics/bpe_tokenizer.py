@@ -217,7 +217,21 @@ def merge_corpus(
 
     return merged_corpus_pairs
 
-def process_chunk(input_path, )
+def process_chunk(input_path: str, start: int, end: int, special_tokens: list[str]) -> dict[tuple[bytes, ...], int]:
+
+    all_pretokens = []
+
+    with open(input_path, "rb") as file:
+        file.seek(start)
+        chunk = file.read(end - start).decode("utf-8", errors="ignore")
+
+    for subtext in split_on_special_tokens(chunk, special_tokens):
+        pretokens = pretokenize_to_bytes(subtext)
+        all_pretokens.extend(pretokens)
+
+    text = count_pretokens(all_pretokens)
+
+    return text
 
 def train_bpe(
     input_path: str,
@@ -247,21 +261,28 @@ def train_bpe(
 
     merges: list[tuple[bytes, bytes]] = []
 
+    all_text = []
+
     with open(input_path, "rb") as file:
         num_processes = 4
         boundaries = find_chunk_boundaries(file, num_processes, b"<|endoftext|>")
 
+        arguments = []
         for start, end in zip(boundaries[:-1], boundaries[1:]):
-            file.seek(start)
-            chunk = file.read(end - start).decode("utf-8", errors="ignore")
+            arguments.append((input_path, start, end, special_tokens))
+            
+        
+        with Pool(processes=num_processes) as pool:
+            all_text = pool.starmap(process_chunk, arguments)
 
-    all_text = []
+    
+    text = {}
 
-    for subtext in split_on_special_tokens(text, special_tokens):
-        pretokens = pretokenize_to_bytes(subtext)
-        all_text.extend(pretokens)
+    for d in all_text:
+        for token in d.items():
+            token_i, tokenfreq = token
+            text[token_i] = text.get(token_i, 0) + tokenfreq
 
-    text = count_pretokens(all_text)
 
     while len(vocab) < vocab_size:
 
