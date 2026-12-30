@@ -2,6 +2,7 @@ from cs336_basics.bpe_tokenizer import pretokenize_to_bytes, merge_adjacent, gen
 from collections.abc import Iterable, Iterator
 
 import regex as re
+import pickle
 
 class Tokenizer:
 
@@ -21,6 +22,21 @@ class Tokenizer:
 
         self.bacov = {v: k for k,v in self.vocab.items()}
 
+    @classmethod
+    def from_files(cls, vocab_filepath: str, merges_filepath: str, special_tokens: list[str] | None = None) -> "Tokenizer":
+        with open(vocab_filepath, "rb") as file:
+            vocab = pickle.load(file)
+        with open(merges_filepath, "rb") as file:
+            merges = pickle.load(file)
+
+        return cls(vocab, merges, special_tokens)
+
+    def save(self, vocab_save_path: str, merges_save_path: str) -> None:
+        with open(vocab_save_path, "wb") as file:
+            pickle.dump(self.vocab, file)
+        with open(merges_save_path, "wb") as file:
+            pickle.dump(self.merges, file)
+        
 
     def decode(self, ids: list[int]) -> str:
         return b"".join([self.vocab[x] for x in ids]).decode("utf-8", errors="replace")
